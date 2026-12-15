@@ -1672,7 +1672,7 @@ freeRender();
 
 function blinkEnabled43(){try{return !['off','"off"'].includes(localStorage.getItem('futariBlink43'))}catch(e){return true}}
 const studio43=studioMenu41;
-studioMenu41=function(){studio43();const d=$('studioMenu41'),body=d.querySelector('.uiSheetBody'),l=document.createElement('label');l.className='atmosSwitch';l.innerHTML='<span>まばたき<small>口パク・呼吸とは別に切り替え</small></span><input id="blink43" type="checkbox" '+(blinkEnabled43()?'checked':'')+'>';body.append(l);$('blink43').onchange=()=>{try{localStorage.setItem('futariBlink43',JSON.stringify($('blink43').checked?'on':'off'))}catch(e){}freeRender()};};
+studioMenu41=function(){studio43();const d=$('studioMenu41'),body=d.querySelector('.uiSheetBody'),l=document.createElement('label');l.className='atmosSwitch';l.innerHTML='<span>まばたき（控えめ）<small>口パク・呼吸とは別に切り替え</small></span><input id="blink43" type="checkbox" '+(blinkEnabled43()?'checked':'')+'>';body.append(l);$('blink43').onchange=()=>{try{localStorage.setItem('futariBlink43',JSON.stringify($('blink43').checked?'on':'off'))}catch(e){}freeRender()};};
 backupKeys40.push('futariBlink43');
 const renderBlink43=freeRender;freeRender=function(){renderBlink43();$('free').classList.toggle('noBlink43',!blinkEnabled43())};
 freeRender();
@@ -1694,34 +1694,50 @@ function seedOptions43(e,g){
  const action=row[10],compromise=row[11],need=row[9];
  return [{type:'action',text:'今日は'+action+'。',reply:need},{type:'balance',text:compromise+'のはどう？',reply:'それなら試してみてもいいかな。'},{type:'direct',text:e.options[2],reply:need}]
 }
+
 const beforeOpts43=lifeOptions;
-lifeOptions=function(g){
- if(!turn40(g)||g.phase===0)return beforeOpts43(g);
- const e=lifeEvent(g),past=sessionRows43(g),used=new Set(past.map(x=>x.text)),branch=original43(e,g),special=authoredOptions43(e),seed=seedOptions43(e,g),f=lifeFinalTurns[e.id];
- // Original authored second turns for early scenarios remain intact; new nodes replace the generic third turn.
- if(g.phase===1&&!special&&!seed&&!/^daily40_|^date40_/.test(e.id))return beforeOpts43(g);
+function optionsForStage43(g){
+ const e=lifeEvent(g),branch=original43(e,g),special=authoredOptions43(e),seed=seedOptions43(e,g),f=lifeFinalTurns[e.id];
+ if(g.phase===0||g.phase===1&&!special&&!seed)return beforeOpts43(g);
  let pool=[];
  if(g.phase===1){
   if(special)pool=special;
   else if(seed)pool=seed;
   else pool=[{type:'action',text:branch[1],reply:branch[4]},{type:'balance',text:branch[2],reply:branch[4]},{type:'direct',text:e.options[2],reply:e.listen}];
  }else{
-  const last=past.at(-1),early=last?.type==='direct'||last?.type==='yield';
-  if(special)pool=special.filter(x=>x.type!==last?.type);
-  else if(seed)pool=seed;
-  pool=pool.concat([{type:'action',text:f[0],reply:f[2]},{type:'balance',text:f[1],reply:branch[4]},{type:'listen',text:branch[1],reply:branch[4]}]);
-  if(early)pool.unshift({type:'balance',text:branch[2],reply:branch[4]});
+  if(/^daily40_|^date40_/.test(e.id))return [];
+  pool=[{type:'action',text:f[0],reply:f[2]},{type:'balance',text:f[1],reply:branch[4]},{type:'listen',text:branch[1],reply:branch[4]}];
+  if(seed)pool=seed.filter(x=>x.type!=='direct').concat(pool);
  }
- // Include a genuine way to stop; do not fill the screen with near-identical empathy answers.
- const stop=e.positive?{type:'pause',text:'今日はこの話はここまでにして、次の予定へ。',reply:'うん、そうしよう。'}:{type:'pause',text:'今は少し時間を置いて、落ち着いてから話そう。',reply:'分かった。続きは落ち着いた時に話したい。'};
- const distinct=unique43(pool,used).slice(0,3);if(!distinct.some(x=>x.type==='pause'))distinct.push(stop);
- return distinct;
+ return unique43(pool);
+}
+function previousChoices43(g){
+ const result=new Set();
+ for(const row of sessionRows43(g)){
+  if(Array.isArray(row.offered43)){for(const t of row.offered43)if(typeof t==='string')result.add(t)}
+  else{
+   const h={...g,phase:row.phase,log:g.log.filter(x=>x.day!==g.day||x.slot!==g.slot||x.phase<row.phase)};
+   for(const c of optionsForStage43(h))result.add(c.text);
+  }
+  result.add(row.text);
+ }
+ return result;
+}
+lifeOptions=function(g){
+ if(!turn40(g)||g.phase===0)return beforeOpts43(g);
+ const e=lifeEvent(g),used=previousChoices43(g);
+ let choices=unique43(optionsForStage43(g),used).slice(0,3);
+ if(!choices.some(x=>x.type==='pause')){
+  const pool=e.positive?['そろそろ次の予定に移ろうか。','一緒に過ごせてよかった。続きはまた今度にしよう。']:['今は答えを出さず、少し落ち着いてから話そう。','これ以上続けるより、今日は少し休みたい。'];
+  const text=pool.find(t=>!used.has(t));if(text)choices.push({type:'pause',text,reply:e.positive?'うん、そうしよう。':'分かった。今日は少し休もう。'});
+ }
+ return choices;
 };
 const beforeNext43=lifeNext;
 lifeNext=function(g,c){
  const n=beforeNext43(g,c);if(!turn40(g))return n;
  const e=lifeEvent(g),p=g.phase,k=c.type,rows=sessionRows43(g),branch=original43(e,g),special=scenes43[e.id],seed=seedOptions43(e,g);
- const current=lifeOptions(g).find(x=>x.type===k&&x.text===c.text),recent=new Set(rows.map(x=>x.reaction)),tense=n.anger>=45||n.anxiety>=55;
+ const offered=lifeOptions(g),current=offered.find(x=>x.type===k&&x.text===c.text),recent=new Set(rows.map(x=>x.reaction)),tense=n.anger>=45||n.anxiety>=55;
  // The first follow-up is a question about the actual event. Keep the original emotional reaction when appropriate.
  let line=n.line;
  if(p===0&&k!=='pause'&&special){line=(k==='direct'&&!e.positive?'そういうつもりだったんだね。':k==='yield'?'全部合わせてほしいわけじゃないよ。':'')+special[0]}
@@ -1733,16 +1749,16 @@ lifeNext=function(g,c){
  }
  // Let a scene end when its specific branches are exhausted rather than reusing abstract questions.
  if(k==='pause')n.limit=n.phase;
- else if(e.positive)n.limit= Math.min(n.limit,tense&&special?4:2);
- else n.limit=Math.min(n.limit,special?4:3);
+ else if(e.positive)n.limit= Math.min(n.limit,tense&&special&&!/^daily40_|^date40_/.test(e.id)?3:2);
+ else n.limit=Math.min(n.limit,3);
  if(p>=1&&k==='action'&&!tense)n.limit=n.phase;
  if(p>=1&&n.phase<n.limit){
-  n.log[n.log.length-1]={...n.log[n.log.length-1],slot:g.slot};
+  n.log[n.log.length-1]={...n.log[n.log.length-1],slot:g.slot,offered43:offered.map(x=>x.text)};
   const available=lifeOptions(n).filter(x=>x.type!=='pause');
   if(available.length<2||recent.has(line)){n.limit=n.phase;}
  }
  if(n.phase>=n.limit&&k!=='pause'&&recent.has(line))line=tense?'今はまだ引っかかってるけど、これ以上は落ち着いてから話そう。':'うん。今日はここまでにしよう。';
- n.line=line;n.log[n.log.length-1]={...n.log[n.log.length-1],reaction:line};
+ n.line=line;n.log[n.log.length-1]={...n.log[n.log.length-1],reaction:line,offered43:offered.map(x=>x.text)};
  return n;
 };
 const release43=releaseMenu30;
