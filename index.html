@@ -1622,10 +1622,9 @@ function applyCutout42(ctx,mood){
 }
 const presentation42=freeStage;
 freeStage=function(g,hero){let h=presentation42(g,hero);if(studio41.model==='original')h=h.replace('<div class="freeStage ','<div data-cutout="1" class="freeStage ');return h};
-const sceneMenu42=uiDialog30;
 function playTools42(g){
  const d=uiDialog30('playTools42','プレイメニュー'),b=d.querySelector('.uiSheetBody');
- const actions=[['会話の履歴',()=>novelBacklog(g)],['セーブ・ロード',saveMenu30],['ノベル設定',novelPrefs],['立ち絵・衣装・ボイス',studioMenu41],['ふたりの記録',()=>uiJournal(g)],['演出設定',atmosDialog],['タイトルに戻る',()=>{stopVoice41();freeScreen='home';freeDatePick=false;freeRender()}]];
+ const actions=[['会話の履歴',()=>novelBacklog(g)],['セーブ・ロード',saveMenu30],['ノベル設定',novelPrefs],['立ち絵・衣装・ボイス',studioMenu41],['ふたりの記録',()=>uiJournal(g)],['演出設定',atmosDialog],[freeStore.motion?'動きをOFFにする':'動きをONにする',()=>{freeStore.motion=!freeStore.motion;freeSave();freeRender()}],[novel.full?'通常表示に戻す':'没入表示にする',()=>{novel.full=!novel.full;novelSave();freeRender()}],['タイトルに戻る',()=>{stopVoice41();freeScreen='home';freeDatePick=false;freeRender()}]];
  b.innerHTML=actions.map(([label],i)=>'<button class="full alt" data-tool42="'+i+'">'+esc(label)+'</button>').join('');
  b.querySelectorAll('[data-tool42]').forEach(x=>x.onclick=()=>{d.close();actions[+x.dataset.tool42][1]()});open30(d)
 }
