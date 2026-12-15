@@ -914,4 +914,28 @@ uiRoutes.forEach(b=>b.addEventListener('click',()=>soundRefresh()));
 const oldClear26=$('clear').onclick;$('clear').onclick=()=>{if(confirm('相談データ・すべてのゲーム進行・演出設定を削除しますか？')){try{['coupleLab',caseKey,gameKey,'coupleLabAI16',longKey,personalityKey,freeKey,atmosKey].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()}};
 freeRender();
 
+
+/* Phase 1: schema migration and isolated free-life state. */
+const releaseSchema=3;
+function upgradeRun(g){
+ if(!g||typeof g!=='object'||!Number.isInteger(g.day)||g.day<1||!Number.isInteger(g.slot)||g.slot<0||g.slot>2||!['schedule','chat','result','week','ending'].includes(g.mode)||!g.profile||!Array.isArray(g.log)||!Array.isArray(g.promises))return null;
+ if((g.mode==='chat'||g.mode==='result'&&g.eventId)&&!lifeEvents.some(e=>e.id===g.eventId))return null;
+ if(g.mode==='chat'&&(!Number.isInteger(g.phase)||g.phase<0||g.phase>=lifeLimit(g)))return null;
+ const n={...g,schema:releaseSchema};
+ for(const k of ['trust','anxiety','anger','energy','connection'])n[k]=lifeClamp(Number.isFinite(g[k])?g[k]:50);
+ n.profile=Object.fromEntries(facets.map(([k])=>[k,Math.max(1,Math.min(5,Number.isFinite(g.profile[k])?Math.round(g.profile[k]):3))]));
+ for(const k of ['log','promises','activities','memories'])if(!Array.isArray(n[k]))n[k]=[];
+ for(const k of ['seen','unresolved'])if(!n[k]||typeof n[k]!=='object'||Array.isArray(n[k]))n[k]={};
+ n.seed=Number.isFinite(n.seed)?n.seed>>>0:1;
+ for(const k of ['fulfilled','missed','agreements','kept'])n[k]=Number.isFinite(n[k])?Math.max(0,n[k]):0;
+ return n;
+}
+const freeNew30=freeNew;freeNew=function(p,seed){return upgradeRun(freeNew30(p,seed))};
+const freeSave30=freeSave;freeSave=function(){freeStore.schema=releaseSchema;return freeSave30()};
+const branch30=lifeBranch;lifeBranch=function(g){
+ if(!Number.isInteger(g.slot))return branch30(g);
+ const first=g.log.slice().reverse().find(x=>x.day===g.day&&x.slot===g.slot&&x.phase===0);
+ return lifeBranches[lifeEvent(g).id][Math.max(0,lifeKinds.indexOf(first?.type))];
+};
+
 </script></html>
