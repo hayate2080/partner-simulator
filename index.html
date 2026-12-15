@@ -538,7 +538,7 @@ function freeRender(){
  if(g.mode==='result'){if($('freeSkip'))$('freeSkip').hidden=true;if($('freePromise')){const [act,t]=promiseSpec[lifeEvent(g).facet];$('freePromise').textContent='明日の約束：'+t;$('freePromise').disabled=g.promises.some(x=>x.status==='pending'&&x.act===act);$('freePromise').onclick=()=>{if(freeStore.run===g)freeCommit(freePromise(g))}}$('freeNext').onclick=()=>{if(freeStore.run===g)freeCommit(freeAdvance(g))}}
  if(g.mode==='week')$('freeWeek').onclick=()=>{if(freeStore.run===g)freeCommit(freeWeek(g))};
 }
-document.querySelector('[data-tab="free"]').addEventListener('click',freeRender);
+document.querySelector('[data-tab="free"]').addEventListener('click',()=>freeRender());
 const freeSync=syncCases;syncCases=function(){freeSync();if(freeScreen==='home')freeRender()};
 $('clear').onclick=()=>{if(confirm('相談データ・すべてのゲーム進行・設定を削除しますか？')){try{['coupleLab',caseKey,gameKey,'coupleLabAI16',longKey,personalityKey,freeKey].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()}};
 freeRender();
@@ -603,7 +603,7 @@ function faceSetup(){
   const dt=now-run.blinkAt;
   if(dt>=0&&dt<220){b=Math.min(4,Math.floor(Math.sin(Math.PI*dt/220)*5))}
   else if(dt>=220)run.blinkAt=now+2100+Math.random()*3000;
-  if(faceSpeech){const phase=Math.floor(now/105)%8;const sequence=mood==='happy'||mood==='angry'?[0,1,2,1,0,3,1,0]:[0,3,4,5,4,3,0,3];m=sequence[phase]}
+  if(faceSpeech&&run.rig.mouth.some(Boolean)){const phase=Math.floor(now/105)%8;const sequence=mood==='happy'||mood==='angry'?[0,1,2,1,0,3,1,0]:[0,3,4,5,4,3,0,3];m=sequence[phase]}
   if(now<faceTapUntil)b=Math.max(b,Math.floor(Math.max(0,Math.sin((faceTapUntil-now)/450*Math.PI))*3));
   if(b!==run.lastBlink||m!==run.lastMouth){
    ctx.drawImage(run.rig.base,0,0);for(const p of run.rig.blinks[b])ctx.putImageData(p.image,p.x,p.y);const mp=run.rig.mouth[m];if(mp)ctx.putImageData(mp.image,mp.x,mp.y);run.lastBlink=b;run.lastMouth=m;
@@ -619,7 +619,6 @@ function faceSetup(){
   cue.textContent=({normal:'ん？',happy:'ふふっ',upset:'…なに？',anxious:'どうしたの？',angry:'…ちょっと待って'})[mood];cue.classList.remove('faceCuePlay');void cue.offsetWidth;cue.classList.add('faceCuePlay');
  };
 }
-const originalFreeType=freeType;
 freeType=function(line){
  const node=$('freeLine');if(!node)return;
  const skip=()=>{++freeTyping;node.textContent=line;faceSpeech=false};$('freeSkip').onclick=skip;
