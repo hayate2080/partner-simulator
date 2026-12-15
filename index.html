@@ -280,10 +280,27 @@ const lifeBranches={
 // Action alternatives are typed separately so each has a distinct consequence.
 const branchTypes=['action','balance','direct'];
 const openingTension={morning:[0,0],invite:[20,8],chores:[9,23],movie:[12,25],walk:[0,0],change:[28,16],route:[5,32],reassure:[20,0],hobby:[15,18],tired:[4,4],plan:[5,3],gift:[0,0],follow:[18,17],final:[5,4]};
-function lifeBranch(g){const e=lifeEvent(g),first=g.log.findLast(x=>x.day===g.day&&x.phase===0);return lifeBranches[e.id][Math.max(0,lifeKinds.indexOf(first?.type))]}
+
+const lifeFinalTurns={
+ morning:['今日は各自で食べて、明日の夕飯を一緒に決めよう。','待っててほしいって意味じゃないよ。無理せず食べてね。','じゃあ、明日は一緒に食べられるといいな。'],
+ invite:['集まりの詳細が分かったら、僕から連絡するよ。','参加するかどうかは自分で決めるけど、不安は聞きたい。','私の気持ちも考えてくれたことは分かったよ。'],
+ chores:['今日は僕が洗濯物を片付ける。残りは分担を決めよう。','休日も家事はするけど、休む時間もお互いに必要だよ。','どちらかだけが負担する形にはしたくないね。'],
+ movie:['次の配信の時間を一緒に確認しよう。','お互い好きなものを観る時間も作りたい。','次は一緒に楽しめるといいな。'],
+ walk:['この店を見終わったら、次の場所へ行こう。','今日は行けない場所があっても、また来られるよ。','せっかく出かけたんだから楽しもう。'],
+ change:['帰宅予定は変わったら僕から知らせるよ。','参加者が変わったことと、僕を信頼できるかは別々に話したい。','今はまだ気になるけど、後で話そう。'],
+ route:['安全に停まれる場所で予定を確認するよ。','道の間違いと、強い口調については別々に話したい。','まずは落ち着いて目的地に向かおう。'],
+ reassure:['明日の夜、二人でゆっくりする時間を作ろう。','好きな気持ちは変わらないけど、何度も確認されると疲れることはある。','言葉も嬉しいけど、一緒にいる時間も大切にしたい。'],
+ hobby:['今日は趣味の後、一緒にお茶を飲む時間を作るよ。','趣味をやめるのではなく、二人の時間も作りたい。','私も自分の時間を楽しめるようにしたいな。'],
+ tired:['今は休んで、明日の朝に僕から話しかけるよ。','話は聞きたいけど、今日は睡眠も大切にしたい。','無理せず話せる時に聞いてくれたらいいよ。'],
+ plan:['今度の休日に行きたい場所を一つずつ決めよう。','まだ決まっていない予定なら、どちらの希望も考えたい。','一緒に予定を決められるといいね。'],
+ gift:['今日は一緒に食事して、早めに休もう。','特別なことばかりじゃなく、普段も大切にしたい。','こういう何気ない時間も好きだよ。'],
+ follow:['残っている問題を一つに絞って、次にできることを決めよう。','前の話を続ける時間と、今の生活を楽しむ時間は分けたい。','すぐ全部は解決しないけど、少しずつ話そう。'],
+ final:['次の休日から二人で決めたことを試してみよう。','今後も自分の気持ちを隠さず話せる関係でいたい。','これからのことも、二人で考えたいね。']
+};
+function lifeBranch(g){const e=lifeEvent(g),first=g.log.slice().reverse().find(x=>x.day===g.day&&x.phase===0);return lifeBranches[e.id][Math.max(0,lifeKinds.indexOf(first?.type))]}
 function lifeMood(g,e,k,stage){
- if(g.anger>=58)return 'angry';
- if(g.anger>=30)return 'upset';
+ if(g.anger>=68)return 'angry';
+ if(g.anger>=34)return 'upset';
  if(g.anxiety>=43)return 'anxious';
  if(stage===0&&!e.positive)return e.facet==='trust'||e.facet==='reassure'?'anxious':'upset';
  if(k==='direct'&&!e.positive)return 'upset';
@@ -295,13 +312,13 @@ function lifeMood(g,e,k,stage){
 }
 function lifeOptions(g){const e=lifeEvent(g);
  if(g.phase===0)return e.options.map((text,i)=>({text,type:lifeKinds[i]}));
- if(g.phase===1){const b=lifeBranch(g);return b.slice(1,4).map((text,i)=>({text,type:branchTypes[i]})).concat({text:e.facet==='trust'?'今は結論を急がず、帰宅後に話そう。':e.facet==='react'?'いったん離れて、落ち着いてから話したい。':'今日は少し時間を置いてから、続きを話さない？',type:'pause'})}
- const b=lifeBranch(g);
+ if(g.phase===1){const b=lifeBranch(g);return b.slice(1,4).map((text,i)=>({text,type:i===2&&/全部|断ろう|すぐに帰る|僕の希望|僕のこと|一切しない|やめる|何でも|寝ない|合わせ|キャンセル|我慢/.test(text)?'yield':branchTypes[i]})).concat({text:e.facet==='trust'?'今は結論を急がず、帰宅後に話そう。':e.facet==='react'?'いったん離れて、落ち着いてから話したい。':'今日は少し時間を置いてから、続きを話さない？',type:'pause'})}
+ const b=lifeFinalTurns[e.id];
  const last=g.log[g.log.length-1];
- return [{type:'action',text:b[1]},{type:'balance',text:b[2]},{type:'listen',text:last?.type==='pause'?'時間を置いたけど、今どう感じてる？':'今の話、僕の理解で合ってるか確認していい？'},{type:'pause',text:'今日は答えを出さなくてもいいと思う。次に話す時間だけ決めよう。'}];
+ return [{type:'action',text:b[0]},{type:'balance',text:b[1]},{type:'listen',text:last?.type==='pause'?'時間を置いたけど、今どう感じてる？':'今の話、僕の理解で合ってるか確認していい？'},{type:'pause',text:'今日は答えを出さなくてもいいと思う。次に話す時間だけ決めよう。'}];
 }
 function lifeLimit(g){return g.limit||2}
-function lifeNext(g,choice){const n={...g,unresolved:{...g.unresolved},log:[...g.log]};const e=lifeEvent(g),p=g.profile,weight=(p[e.facet]-3)*2,jitter=Math.floor(lifeRand(n)*7)-3;let response='',emotion='normal';const k=choice.type;const delta={listen:[3,-5,-4,-1,3],balance:[4,-4,-2,2,4],direct:[-5,7,8,3,-4],yield:[1,-4,-2,-12,-1],action:[5,-7,-5,1,5],pause:[0,-2,-5,5,0]}[k];if(!delta)throw Error('unknown choice');
+function lifeNext(g,choice){const n={...g,unresolved:{...g.unresolved},log:[...g.log]};const e=lifeEvent(g),p=g.profile,weight=(p[e.facet]-3)*2,jitter=Math.floor(lifeRand(n)*7)-3;let response='',emotion='normal';const k=choice.type;const delta={listen:[3,-7,-7,-1,3],balance:[4,-5,-5,2,4],direct:[-5,6,8,3,-4],yield:[1,-4,-2,-14,-1],action:[5,-9,-9,1,5],pause:[0,-3,-8,5,0]}[k];if(!delta)throw Error('unknown choice');
  let [t,a,b,en,c]=delta;
  if(k==='direct'){a+=Math.max(0,weight);b+=Math.max(0,(p.react-3)*3)}
  if(k==='balance'&&n.anger>48){a+=Math.max(0,weight);b+=3}
@@ -328,22 +345,22 @@ function lifeNext(g,choice){const n={...g,unresolved:{...g.unresolved},log:[...g
    const branch=lifeBranch(g);
    if(k==='action')response=branch[4];
    else if(k==='balance')response=n.anger>=48?branch[4]+' でも、今はまだ納得しきれてない。':branch[4];
-   else if(k==='direct'){response=branch[4]+' ……今はそれ以上話すのがしんどい。';n.limit=3}
+   else if(k==='direct'){response=branch[4]+' ……今はそれ以上話すのがしんどい。';n.limit=3}else if(k==='yield'){response='そう言ってくれるのは分かるけど、無理してない？';if(!e.positive)n.limit=3}
    else if(k==='pause'){response=n.anxiety>=45?'分かった。でも、後でちゃんと続きを話してね。':'うん。少し落ち着こう。';if(!e.positive)n.limit=3}
  }else{
-   response=k==='pause'?'今日はここまでにしよう。次に話す時はちゃんと聞きたい。':k==='listen'?'うん。少しずつ話せたらいいな。':lifeBranch(g)[4];
+   response=k==='pause'?'今日はここまでにしよう。次に話す時はちゃんと聞きたい。':k==='listen'?'うん。少しずつ話せたらいいな。':lifeFinalTurns[e.id][2];
  }
  emotion=lifeMood(n,e,k,g.phase+1);
 
- n.line=response;n.emotion=emotion;n.phase++;n.log.push({day:n.day,title:e.title,phase:g.phase,text:choice.text,type:k,reaction:response,emotion,facet:e.facet});
+ if(k==='direct'&&n.anxiety>=78&&n.anger>=65&&p.reassure>=4&&p.react>=4&&lifeRand(n)<.25){response+=' このままで大丈夫なのか、少し考えたい。';if(g.phase<2)n.limit=3;}n.line=response;n.emotion=emotion;n.phase++;n.log.push({day:n.day,title:e.title,phase:g.phase,text:choice.text,type:k,reaction:response,emotion,facet:e.facet});
  return n;
 }
 function lifeTomorrow(g){
  if(g.phase!==lifeLimit(g)||g.ending)return g;
  const n={...g,unresolved:{...g.unresolved},log:[...g.log]};
  if(n.day>=14){n.ending=n.energy<35?'self':n.trust<40||n.anger>65?'conflict':n.trust>=72&&n.connection>=68&&n.energy>=50&&n.anxiety<45&&n.anger<40&&Object.values(n.unresolved).reduce((a,b)=>a+b,0)<=5?'mutual':n.agreements>=3?'building':'open';return n}
- n.day++;n.phase=0;n.limit=2;n.anger=lifeClamp(n.anger-(5-(n.profile.linger-3)));n.anxiety=lifeClamp(n.anxiety-2);n.energy=lifeClamp(n.energy+3);
- const e=lifeEvents[n.day-1];n.eventId=e.id;n.carry='';const shock=openingTension[e.id]||[0,0];n.anxiety=lifeClamp(n.anxiety+shock[0]+(shock[0]?Math.max(0,n.profile[e.facet]-3)*3:0));n.anger=lifeClamp(n.anger+shock[1]+(shock[1]?Math.max(0,n.profile.react-3)*3:0));
+ n.day++;n.phase=0;n.limit=2;n.anger=lifeClamp(n.anger-(10-(n.profile.linger-3)*2));n.anxiety=lifeClamp(n.anxiety-5);n.energy=lifeClamp(n.energy+2);
+ const e=lifeEvents[n.day-1];n.eventId=e.id;n.carry='';const shock=openingTension[e.id]||[0,0];n.anxiety=lifeClamp(n.anxiety+Math.round(shock[0]*.75)+(shock[0]?Math.max(0,n.profile[e.facet]-3)*2:0));n.anger=lifeClamp(n.anger+Math.round(shock[1]*.7)+(shock[1]?Math.max(0,n.profile.react-3)*2:0));
  const pending=Object.entries(n.unresolved).filter(([,v])=>v>=2).sort((a,b)=>b[1]-a[1])[0];
  if(pending&&n.day>3&&n.day<14&&lifeRand(n)<.12*n.profile.linger){const subjects={priority:'お互いの時間や優先順位',trust:'交友関係や情報共有',initiative:'家事や約束への期待',reassure:'愛情の確認',react:'言い方や反応',linger:'以前の話し合い'};n.carry='以前の「'+subjects[pending[0]]+'」について、まだ気になることがあるみたい。';n.anxiety=lifeClamp(n.anxiety+pending[1]*3);n.line='この前のこともまだ少し気になってるんだ。'+e.line}
  else n.line=e.line;
