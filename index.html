@@ -1007,4 +1007,76 @@ freeChoose=function(g,id,dateId){
  n.line=e.line;n.emotion=lifeMood(n,e,null,0);return n;
 };
 
+
+/* Phase 3: independent heroine state, initiative and concrete memories. */
+function emotionalState(g){
+ const p=g.profile||{},m=g.emotions||{};
+ return {affection:lifeClamp(m.affection??65),loneliness:lifeClamp(m.loneliness??35),jealousy:lifeClamp(m.jealousy??20),fatigue:lifeClamp(m.fatigue??25),resentment:lifeClamp(m.resentment??Object.values(g.unresolved||{}).reduce((a,b)=>a+b,0)*4),need:p.reassure||3};
+}
+function enhanceRun(g){if(!g)return null;return {...g,emotions:emotionalState(g),issueMemory:Array.isArray(g.issueMemory)?g.issueMemory.slice(-30):[],initiativeHistory:Array.isArray(g.initiativeHistory)?g.initiativeHistory.slice(-60):[],initiative:g.initiative||null,aloneSlots:Math.max(0,g.aloneSlots||0)}}
+function seedEvent(title){return lifeEvents.find(e=>e.title===title)?.id}
+function proposeHeroine(g){
+ if(g.mode!=='schedule'||g.initiative)return g;
+ const n={...g,emotions:emotionalState(g)},m=n.emotions;
+ const prior=n.initiativeHistory||[];
+ if(prior.some(x=>x.day===n.day&&x.slot===n.slot))return n;
+ let list=[];
+ if(n.anger>=35&&n.anger<72&&m.fatigue<70)list.push(['apology',seedEvent('自分から謝る彼女'),'少し話したいことがあるみたい。']);
+ if(m.resentment>=28||Object.values(n.unresolved).some(v=>v>=3))list.push(['follow','follow','前の話をもう一度したいみたい。']);
+ if(m.loneliness>=45||n.anxiety>=45)list.push(['check',n.slot===1?'lineNew':'reassure','彼女から声がかかった。']);
+ if(m.fatigue>=50)list.push(['rest',seedEvent('彼女も一人の時間'),'彼女は今日は一人で休みたいみたい。']);
+ if(n.slot!==0)list.push(['date',seedEvent('二人の休日の朝'),'彼女から出かけようと誘われた。']);
+ if(n.slot===0)list.push(['morning','morning','彼女から今日の予定を聞かれた。']);
+ if(n.slot===1)list.push(['message',seedEvent('昼休みの写真'),'彼女からメッセージが届いた。']);
+ list=list.filter(x=>x[1]&&!prior.slice(-3).some(h=>h.kind===x[0]));
+ const chance=Math.min(.68,.22+(n.profile.reassure-3)*.055+m.loneliness/320+m.resentment/450);
+ if(list.length&&lifeRand(n)<chance){const [kind,eventId,label]=list[Math.floor(lifeRand(n)*list.length)];n.initiative={kind,eventId,label,day:n.day,slot:n.slot}}
+ return n;
+}
+const newWithSchema=freeNew;freeNew=function(p,seed){return proposeHeroine(enhanceRun(newWithSchema(p,seed)))};
+function answerInitiative(g,accept){
+ if(g.mode!=='schedule'||!g.initiative)return g;
+ const a=g.initiative,n={...g,initiative:null,emotions:emotionalState(g),initiativeHistory:[...(g.initiativeHistory||[]),{...a,accepted:accept}].slice(-60),activities:[...g.activities],seen:{...g.seen},carry:'',phase:0,limit:2};
+ if(!accept){n.emotions.loneliness=lifeClamp(n.emotions.loneliness+3);return n}
+ const e=lifeEvents.find(x=>x.id===a.eventId);if(!e)return n;
+ n.activities.push({day:n.day,slot:n.slot,act:'initiative',title:e.title});
+ n.eventId=e.id;n.mode='chat';n.seen[e.id]=(n.seen[e.id]||0)+1;n.line=e.line;n.carry=a.label;
+ if(a.kind==='follow'){const mem=n.issueMemory?.slice().reverse().find(x=>x.open);if(mem)n.carry+=' 前回（DAY '+mem.day+'）の発言：「'+mem.text+'」'}
+ if(a.kind==='apology'){n.anger=lifeClamp(n.anger-10);n.emotions.fatigue=lifeClamp(n.emotions.fatigue-3)}
+ n.emotion=lifeMood(n,e,null,0);return n;
+}
+const chooseEmotional30=freeChoose;
+freeChoose=function(g,id,dateId){
+ const n=chooseEmotional30(g,id,dateId);if(n===g)return n;
+ n.emotions=emotionalState(g);const m=n.emotions;
+ if(g.initiative){n.initiativeHistory=[...(g.initiativeHistory||[]),{...g.initiative,accepted:false}].slice(-60);n.initiative=null}
+ n.aloneSlots=['work','friends','hobby','rest'].includes(id)?(g.aloneSlots||0)+1:0;
+ m.loneliness=lifeClamp(m.loneliness+(n.aloneSlots>=3?7:['talk','date'].includes(id)?-10:id==='message'?-4:0));
+ m.jealousy=lifeClamp(m.jealousy+(id==='friends'?3+g.profile.trust:id==='message'?-5:-2));
+ m.fatigue=lifeClamp(m.fatigue+(id==='work'?4:id==='rest'?-8:-2));
+ m.affection=lifeClamp(m.affection+(['date','talk','gift'].includes(id)?3:0));
+ if(n.mode==='chat'&&m.loneliness>=65){n.anxiety=lifeClamp(n.anxiety+5);n.emotion=lifeMood(n,lifeEvent(n),null,0)}
+ return n
+};
+const respondEmotional30=freeRespond;
+freeRespond=function(g,c){
+ const n=respondEmotional30(g,c);if(n===g)return n;
+ const m=n.emotions=emotionalState(g),e=lifeEvent(n);n.issueMemory=[...(g.issueMemory||[])];
+ const k=c.type,neg=k==='direct'||k==='yield';
+ m.affection=lifeClamp(m.affection+(k==='balance'||k==='listen'?2:k==='direct'?-2:0));
+ m.loneliness=lifeClamp(m.loneliness+(k==='direct'?6:k==='listen'?-6:k==='balance'?-3:0));
+ m.resentment=lifeClamp(m.resentment+(k==='direct'?7:k==='yield'?3:k==='action'?-4:k==='listen'?-2:0));
+ m.fatigue=lifeClamp(m.fatigue+(n.anger>=55?4:0));
+ if(neg){n.issueMemory.push({day:n.day,slot:n.slot,facet:e.facet,text:c.text,title:e.title,open:true})}
+ if(k==='action'&&n.anger<35&&n.anxiety<45){const i=n.issueMemory.findIndex(x=>x.open&&x.facet===e.facet);if(i>=0)n.issueMemory[i]={...n.issueMemory[i],open:false}}
+ n.issueMemory=n.issueMemory.slice(-30);
+ if(m.resentment>=55&&n.mode==='result'&&!e.positive){n.anxiety=lifeClamp(n.anxiety+5);n.summary='話は終わったが、まだ以前からの不満が残っている。'}
+ return n;
+};
+const advanceEmotional30=freeAdvance;
+freeAdvance=function(g){const n=advanceEmotional30(g);if(n===g)return n;n.initiative=null;n.emotions=emotionalState(g);
+ if(n.day!==g.day){const m=n.emotions;m.fatigue=lifeClamp(m.fatigue-12);m.jealousy=lifeClamp(m.jealousy-4);m.resentment=lifeClamp(m.resentment-(g.profile.linger>=4?1:3));if(n.aloneSlots>=3)m.loneliness=lifeClamp(m.loneliness+5)}
+ return proposeHeroine(n)};
+const weekEmotional30=freeWeek;freeWeek=function(g){return proposeHeroine(weekEmotional30(g))};
+
 </script></html>
