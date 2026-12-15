@@ -410,6 +410,11 @@ const activities=[
 const datePlaces=[['cafe','カフェ','cafeNew'],['cinema','映画館','cinemaNew'],['aquarium','水族館','aquaNew'],['shopping','街で買い物','walk'],['park','公園・散歩','parkNew']].map(([id,title,event])=>({id,title,event}));
 // Fictional scenes; all user-specific records remain on the device.
 const additions=[
+ ['anniversaryNew','小さな記念日','夜・自宅','initiative','ゲーム内で暮らし始めてから一週間（または節目の日）が経った。彼女がカレンダーを見ている。','今日って、何の日か覚えてる？',
+ ['一緒に暮らし始めてからの節目だね。','覚えてるよ。今日は特別に何かしようか。','ごめん、日付まで意識してなかった。','何でも好きなものを買うよ。'],
+ [['覚えててくれたんだ。嬉しい。','一緒に写真を撮って残そうか。','今日は二人でゆっくりしよう。','覚えてるのが普通だよ。','こういう日を大切にできたらいいな。'],['何しようか。ちょっと楽しみ。','好きなものを食べに行こう。','予算も考えて、小さなお祝いにしよう。','全部君が決めていいよ。','二人で決めたことなら嬉しい。'],['そっか。私は少し楽しみにしてたんだ。','楽しみにしていたんだね。今から一緒に過ごそう。','日付を覚えるのは苦手だけど、節目は共有しておきたい。','そんなに気にしなくてもよくない？','特別なことより覚えててくれることが嬉しい。'],['買ってほしいってことじゃないよ。','何かを買うより、一緒に時間を作ろう。','お互いが無理しないお祝いにしよう。','欲しいものは全部買うから。','普通に一緒に過ごせたら嬉しい。']],
+ ['次の節目も予定を一緒に考えよう。','お祝いの仕方も二人で話しておきたい。','これからも思い出が増えるといいね。']],
+
  ['workNew','出かける前に','朝・玄関','priority','出かける支度をしている。彼女が今日の予定を聞いてきた。','今日は何時くらいに帰れそう？',
  ['分かったら連絡するね。','仕事次第だけど、帰ったら少し話そう。','今は何時か分からないよ。','絶対に早く帰るね。'],
  [['私も予定を決めたいから、分かったら教えて。','夕方に目安を送るね。','遅れる時は連絡するよ。','忙しかったら無理かも。','じゃあ気をつけてね。'],['少しでも話せるなら嬉しいな。','夕飯の後に話そう。','疲れていたら明日にしよう。','寝る時間を削って話すよ。','無理せず時間を作ろうね。'],['予定を聞いただけなんだけど。','冷たく聞こえたね。分かったら知らせるよ。','仕事の時間は確約できないんだ。','まだ分からないから仕方ないよ。','私も予定を考えておくね。'],['無理して早く帰らなくていいよ。','約束はできないけど連絡するね。','仕事も二人の時間も大切にしたい。','絶対って言ったから守るよ。','分かったことを教えてね。']],
@@ -468,11 +473,13 @@ function freeChoose(g,id,dateId){
  n.energy=lifeClamp(n.energy+changes[0]);n.connection=lifeClamp(n.connection+changes[1]);n.anxiety=lifeClamp(n.anxiety+changes[2]);n.anger=lifeClamp(n.anger-2);
  let eventId;const missed=n.promises.find(x=>x.status==='missed'&&!x.discussed),pending=Object.values(n.unresolved).some(x=>x>=3);
  if(missed&&id==='talk'){missed.discussed=true;eventId='follow';n.carry='守られなかった約束が話題になった。';n.anxiety=lifeClamp(n.anxiety+12);n.anger=lifeClamp(n.anger+8)}
+ else if((id==='talk'||id==='gift')&&(n.day===7||n.day%30===0)&&!n.log.some(x=>x.day===n.day&&x.title==='小さな記念日')){eventId='anniversaryNew';n.carry='ゲーム内の記念日イベント。'}
  else if(id==='talk'&&pending&&lifeRand(n)<.42){eventId='follow';n.carry='以前のすれ違いがまだ残っている。'}
  else if(id==='talk'&&n.slot===2&&lifeRand(n)<.23){eventId='plan';n.carry='彼女から休日のお誘い。'}
  else if(id==='work')eventId=n.slot===0?'workNew':n.slot===1?'lineNew':'tired';
  else if(id==='talk')eventId=freePick(n,n.slot===0?['morning','plan']:n.slot===1?['plan','reassure']:['reassure','movie','morning']);
  else if(id==='chores')eventId=due.length||lifeRand(n)<.85?'houseNew':'chores';
+ else if(d&&(d.id==='shopping'||d.id==='park')&&lifeRand(n)<.12){eventId='route';n.carry='デート先へ向かう途中、思わぬすれ違いが起きた。'}
  else eventId=d?d.event:freePick(n,a.pool);
  const probability=id==='date'||id==='friends'||id==='message'?1:id==='talk'?.94:id==='rest'?.70:.83;
  if(!due.length&&!n.carry&&lifeRand(n)>probability){n.mode='result';n.eventId=null;n.summary=id==='rest'?'少し一人で休めた。':a.title+'時間を過ごした。今日は大きな出来事はなかった。';return n}
@@ -518,7 +525,7 @@ function freeRender(){
  $('freeHome').onclick=()=>{freeScreen='home';freeDatePick=false;freeRender()};$('freeAnim').onclick=()=>{freeStore.motion=!freeStore.motion;freeSave();freeRender()};
  if(g.mode==='schedule'){freeAvailable(g).forEach(a=>{const b=document.createElement('button');b.className='freeAction';b.innerHTML='<span class="freeIcon">'+a.icon+'</span><b>'+esc(a.title)+'</b><small>'+esc(a.desc)+'</small>';b.onclick=()=>{if(freeStore.run!==g)return;if(a.id==='date'){freeDatePick=true;freeRender();$('freeDateList').scrollIntoView({block:'nearest',behavior:'smooth'})}else freeCommit(freeChoose(g,a.id))};$('freeActions').append(b)});if(freeDatePick){$('freeDateList').innerHTML='<h3>どこに行く？</h3><div class="choices" id="freeDates"></div>';datePlaces.forEach(d=>{const b=document.createElement('button');b.className='alt';b.textContent=d.title;b.onclick=()=>{if(freeStore.run===g)freeCommit(freeChoose(g,'date',d.id))};$('freeDates').append(b)})}}
  if(g.mode==='chat'){lifeOptions(g).forEach((c,i)=>{const b=document.createElement('button');b.className='gameChoice';b.innerHTML='<span>'+String.fromCharCode(65+i)+'</span>'+esc(c.text);b.onclick=()=>{if(freeStore.run===g)freeCommit(freeRespond(g,c))};$('freeChoices').append(b)});freeType(g.line)}
- if(g.mode==='result'){if($('freeSkip'))$('freeSkip').onclick=()=>{};if($('freePromise')){const [act,t]=promiseSpec[lifeEvent(g).facet];$('freePromise').textContent='明日の約束：'+t;$('freePromise').disabled=g.promises.some(x=>x.status==='pending'&&x.act===act);$('freePromise').onclick=()=>{if(freeStore.run===g)freeCommit(freePromise(g))}}$('freeNext').onclick=()=>{if(freeStore.run===g)freeCommit(freeAdvance(g))}}
+ if(g.mode==='result'){if($('freeSkip'))$('freeSkip').hidden=true;if($('freePromise')){const [act,t]=promiseSpec[lifeEvent(g).facet];$('freePromise').textContent='明日の約束：'+t;$('freePromise').disabled=g.promises.some(x=>x.status==='pending'&&x.act===act);$('freePromise').onclick=()=>{if(freeStore.run===g)freeCommit(freePromise(g))}}$('freeNext').onclick=()=>{if(freeStore.run===g)freeCommit(freeAdvance(g))}}
  if(g.mode==='week')$('freeWeek').onclick=()=>{if(freeStore.run===g)freeCommit(freeWeek(g))};
 }
 document.querySelector('[data-tab="free"]').addEventListener('click',freeRender);
