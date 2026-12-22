@@ -67,7 +67,7 @@ const A=[
 function actions(s){if(s.pending||s.report)return[];return A.filter(a=>a.slots.includes(s.slot)&&(!a.weekday||!weekend(s))&&(!a.weekend||weekend(s))&&(!a.unlock||s.day>=a.unlock)&& (weekend(s)||s.slot!==1||['work','leave'].includes(a.id))).map(a=>({...a,reason:a.with&&!available(s)?'彼女は'+planNames[s.plan[s.slot]]:a.cost>s.money&&a.cost>0?'残高不足':a.need&&!a.need(s)?(a.id==='cook'?'食材がない':a.id==='grocery'?'食材が十分ある':a.id==='leave'?'有休残数がない':a.id==='dateTrip'?'夕方まで予定が空いていない':'今日は勤務していない'):''}));}
 function partner(s,a,slot=s.slot){
  const p=s.plan[slot];
- if(a.with&&['home','free'].includes(p)){s.partnerNotes.push(times[slot]+': 一緒に'+a.name);return}
+ if(a.with&&['home','free'].includes(p)){s.partnerNotes.push(times[slot]+': '+a.name+'（二人で）');return}
  let fx={},note='';
  if(p==='work'){fx={herEnergy:-15,herJoy:-1};note='仕事に行った'}
  if(p==='overtime'){fx={herEnergy:-15,herJoy:-2};note='残業になった'}
@@ -125,7 +125,7 @@ function act(s,id){
  if(a.id==='work')s.worked=1;
  if(a.id==='overtime')charge(s,2500,'残業手当','income');
  apply(s,fx);s.dayActions.push({slot:s.slot,id:a.id,name:a.name});s.lastAction=a.id;
- const message=a.with?'二人で'+a.name+'を楽しんだ。':a.id==='cook'?'夕食を作って、食材を1つ使った。':a.name+'をした。';s.lastMessage=message;addLog(s,message);
+ const descriptions={breakfast:'二人で朝ごはんを食べた。',chore:'洗濯と掃除をして部屋を整えた。',work:'今日の仕事を終えた。',overtime:'残業をして手当を受け取った。',leave:'有休を使い、ゆっくり過ごした。',cook:'夕食を作り、食材を1つ使った。',grocery:'食材を6つ補充した。',dateCafe:'二人でカフェと散歩を楽しんだ。',dateMovie:'二人で映画を観に行った。',dateAqua:'水族館でゆっくり過ごした。',dateTrip:'二人で日帰り温泉旅行を楽しんだ。',homeFilm:'家で映画やドラマを楽しんだ。',talk:'二人でゆっくり話した。',friends:'友達と遊んで気分転換した。',drink:'友達との飲み会を楽しんだ。',hobby:'一人で趣味を楽しんだ。',soloWalk:'一人で外出して気分転換した。',rest:'のんびり休んで体力を回復した。',gift:'日頃の感謝を込めてプレゼントを渡した。'};const message=descriptions[a.id]||a.name;s.lastMessage=message;addLog(s,message);
  if(a.mem)memory(s,a.id,a.mem,a.icon);
  partner(s,a);promiseCheck(s,a);
  if(a.duration===2){partner(s,a,s.slot+1);promiseCheck(s,a,s.slot+1);s.dayActions.push({slot:s.slot+1,id:a.id,name:a.name+'（続き）'})}
