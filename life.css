@@ -3,3 +3,31 @@
 @media(max-width:365px){main{padding:12px 10px 91px}.top{padding:8px 12px}.brand h1{font-size:18px}.hero{padding:15px;min-height:225px}.hero-copy{width:64%}.hero-date{font-size:27px}.hero-bubble{font-size:12px}.action{padding:10px}.chip{padding:7px 11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .section-title#actionsTop,.event{scroll-margin-top:90px}.delta-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.delta{background:#fbfaf5;border-radius:8px;padding:2px 6px;font-size:10px;white-space:nowrap}.routine{margin-top:9px;font-size:12px}.compact{margin-top:9px}.compact .resource{background:#f8f7ef;border:1px solid #e1e2d7}.import-label{display:flex;align-items:center;justify-content:center;margin-top:11px;cursor:pointer}.import-label input{position:absolute;width:1px;height:1px;opacity:0}.hero-portrait{pointer-events:none}
+
+/* Keep the bust in a separate touch target so vertical scrolling still works. */
+#avatar-stage{position:absolute;display:block;width:49%;height:auto;aspect-ratio: .57;max-height:100%;bottom:0;right:0;overflow:hidden;padding:0;background:transparent;z-index:1;opacity:1;-webkit-user-select:none;user-select:none}
+#avatar-stage.ready,#avatar-view{touch-action:pan-y;cursor:grab}
+#avatar-stage.ready:active,#avatar-view:active{cursor:grabbing}
+#avatar-stage.ready{background:radial-gradient(ellipse at 57% 52%,#fff4d76e 0%,transparent 69%)}
+#avatar-stage:disabled{cursor:default;pointer-events:none}
+#avatar-stage:not(.ready){height:100%;width:44%}
+#avatar-stage .hero-portrait{width:100%}
+#avatar-stage.ready img,#avatar-view.ready img,#avatar-stage:not(.ready) .zoom-mark,#avatar-stage:not(.ready) canvas,#avatar-view:not(.ready) canvas{display:none}
+#avatar-stage canvas,#avatar-view canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero:has(#avatar-stage.ready) .hero-copy{width:55%;pointer-events:none}
+.hero:has(#avatar-stage.ready) .hero-bubble{max-width:100%}
+.zoom-mark{position:absolute;right:11px;bottom:12px;z-index:2;border:1px solid #ffffff85;color:#fff;background:#273d45a8;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font:21px/1 system-ui}
+#avatar-stage:focus-visible{outline-offset:-5px}
+#avatar-view{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#fff9ea,#d4e5dd 62%,#9bb8b1);border-radius:18px;height:min(46vh,450px);height:min(46dvh,450px);width:100%;margin-top:16px;-webkit-user-select:none;user-select:none}
+#avatar-view img{height:100%;width:100%;object-fit:contain}
+#avatar-notice{text-align:center;font-size:12px}
+.expr-list{display:flex;align-items:stretch;gap:4px;padding:4px;background:#e8ede4;border-radius:14px}
+.expr-list button{flex:1;padding:5px 1px;min-height:42px;border-radius:11px;background:none;font-size:13px;color:#3b5e54}
+.expr-list button[aria-pressed=true]{background:#416858;color:white;box-shadow:0 2px 6px #1f45322e}
+.avatar-switch,.motion-check{display:flex;align-items:center;gap:9px;font-size:13px}
+.avatar-switch{justify-content:space-between}
+.avatar-switch .expr-list{width:52%;min-width:138px}
+.motion-check{min-height:44px;margin-top:6px}
+.motion-check input{width:21px;height:21px;accent-color:var(--sage)}
+@media(min-width:620px){#avatar-stage{width:43%;right:1%}.hero:has(#avatar-stage.ready) .hero-copy{width:58%}}
+@media(max-width:365px){.expr-list button{font-size:12px}.hero:has(#avatar-stage.ready) .hero-time{font-size:15px}}
