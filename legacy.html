@@ -918,47 +918,124 @@ function expressionPaint(ctx,variant,mood){
   ctx.save();ctx.fillStyle='rgba(61,70,105,.11)';ctx.fillRect(0,0,400,205);ctx.restore()
  }
 }
-let soundCtx=null,soundMaster=null,soundTimer=0,soundNoise=null,soundNoiseScene='',soundMusicNodes=new Set(),soundBeat=0,soundScene='home',soundMood='normal';
+// Sound Generation. Decode each requested recording once and reuse its buffer.
+let soundCtx=null,soundMaster=null,soundScene='home',soundMood='normal',soundAway=false;
+const soundBuffers=new Map(),soundVoices=new Set();
+const soundTracks={music:{},ambience:{}};
+// The six loops include 160 ms of wraparound audio at either end, away from MP3 padding.
+const soundPeriods={home:48,date:38.4,blue:160/3,room:15.5,park:19.5,tank:17.5};
+let soundEffectToken=0,soundLastEffect=-Infinity;
+function soundAvailable(){return !document.hidden&&!soundAway&&atmos.volume>0}
 function soundStart(){
  if(!atmos.music&&!atmos.effects&&!atmos.ambience)return false;
- try{if(!soundCtx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;soundCtx=new AC();soundMaster=soundCtx.createGain();soundMaster.gain.value=atmos.volume/100*.48;soundMaster.connect(soundCtx.destination)}if(soundCtx.state==='suspended')soundCtx.resume().then(()=>soundRefresh()).catch(()=>{});return true}catch(e){return false}
+ try{
+  if(!soundCtx){
+   const AC=window.AudioContext||window.webkitAudioContext;
+   if(!AC)return false;
+   soundCtx=new AC();soundMaster=soundCtx.createGain();
+   soundMaster.gain.value=atmos.volume/100*.44;
+   soundMaster.connect(soundCtx.destination);
+   soundCtx.onstatechange=soundRefresh;
+  }
+  if(soundCtx.state==='suspended'||soundCtx.state==='interrupted')soundCtx.resume().then(soundRefresh).catch(()=>{});
+  return true
+ }catch(e){return false}
 }
-function soundTone(freq,when,duration,vol,type='sine',music=false){
- if(!soundCtx||!soundMaster)return;
- const osc=soundCtx.createOscillator(),gain=soundCtx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,when);gain.gain.setValueAtTime(.0001,when);gain.gain.exponentialRampToValueAtTime(Math.max(.0001,vol),when+.026);gain.gain.exponentialRampToValueAtTime(.0001,when+duration);osc.connect(gain);gain.connect(soundMaster);if(music)soundMusicNodes.add(osc);osc.onended=()=>{soundMusicNodes.delete(osc);osc.disconnect();gain.disconnect()};osc.start(when);osc.stop(when+duration+.04)
+function soundLoad(key){
+ if(!soundBuffers.has(key)){
+  const buffer=fetch('./audio/'+key+'.mp3?v=sg1')
+   .then(r=>{if(!r.ok)throw Error('Audio '+r.status);return r.arrayBuffer()})
+   .then(bytes=>soundCtx.decodeAudioData(bytes))
+   .catch(err=>{soundBuffers.delete(key);throw err});
+  soundBuffers.set(key,buffer)
+ }
+ return soundBuffers.get(key)
 }
-function soundEffect(kind){if(!atmos.effects||document.hidden||!soundStart())return;const t=soundCtx.currentTime;if(kind==='choice'){soundTone(660,t,.13,.13,'sine');soundTone(880,t+.065,.17,.10,'sine')}else if(kind==='message'){soundTone(784,t,.16,.12);soundTone(1046,t+.10,.2,.09)}else soundTone(440,t,.10,.065)}
-const musicChords=[[60,64,67,71],[57,60,64,67],[53,57,60,64],[55,59,62,69]];
-const softChords=[[57,60,64,67],[53,57,60,64],[60,64,67,71],[55,59,62,65]];
-function soundMusicTick(){
- if(!soundCtx||soundCtx.state!=='running'||!atmos.music||document.hidden||$('free').classList.contains('hidden'))return;
- const low=['angry','anxious','upset'].includes(soundMood),date=['cafe','aquarium','park','shopping','cinema'].includes(soundScene),dateChords=[[60,64,67,72],[62,65,69,74],[59,62,67,71],[55,60,64,67]],ch=(low?softChords:date?dateChords:musicChords)[Math.floor(soundBeat/4)%4];
- const midi=ch[soundBeat%4]+(soundBeat%8===7?12:0),now=soundCtx.currentTime+.025,hz=n=>440*Math.pow(2,(n-69)/12);
- soundTone(hz(midi),now,1.12,low?.065:.09,'sine',true);
- if(soundBeat%4===0){soundTone(hz(ch[0]-12),now,1.65,.07,'sine',true);soundTone(hz(ch[2]),now+.04,1.35,.035,'triangle',true)}
- soundBeat++;
+function soundNotice(){
+ const label=$('atmosStatus');
+ if(label)label.textContent='音源を読み込めませんでした。通信状況をご確認ください。'
 }
-function soundStopMusic(){if(soundTimer)clearInterval(soundTimer);soundTimer=0;for(const n of soundMusicNodes){try{n.stop()}catch(e){}}soundMusicNodes.clear()}
-function soundStopNoise(){if(soundNoise){try{soundNoise.stop();soundNoise.disconnect()}catch(e){}soundNoise=null;soundNoiseScene=''}}
+function soundPlay(bus,buffer,level,key){
+ const source=soundCtx.createBufferSource(),gain=soundCtx.createGain(),now=soundCtx.currentTime;
+ const voice={source,gain,bus,key};
+ let offset=0;
+ source.buffer=buffer;source.loop=bus!=='effects';
+ if(source.loop){
+  const period=soundPeriods[key];
+  if(!(buffer.duration>=period))throw Error('Short loop');
+  offset=(buffer.duration-period)/2;
+  source.loopStart=offset;source.loopEnd=offset+period;
+  gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(level,now+.16)
+ }
+ else gain.gain.value=level;
+ source.connect(gain);gain.connect(soundMaster);
+ source.onended=()=>{soundVoices.delete(voice);source.disconnect();gain.disconnect()};
+ source.start(0,offset);soundVoices.add(voice);return voice
+}
+function soundStop(voice,fade=0){
+ if(!voice)return;
+ const now=soundCtx.currentTime,p=voice.gain.gain,volume=p.value;
+ p.cancelScheduledValues(now);p.setValueAtTime(fade?volume:0,now);
+ if(fade)p.linearRampToValueAtTime(0,now+fade);
+ try{voice.source.stop(now+fade)}catch(e){}
+ if(!fade)soundVoices.delete(voice)
+}
+function soundMute(bus){
+ for(const v of soundVoices)if(v.bus===bus)soundStop(v);
+ if(bus==='effects'){soundEffectToken++;soundLastEffect=-Infinity}
+ else soundTracks[bus]={}
+}
+function soundLoop(bus,key,level){
+ const old=soundTracks[bus];
+ if(old.key===key)return;
+ const request=soundTracks[bus]={key,voice:old.voice};
+ if(old.voice?.key===key)return;
+ soundLoad(key).then(buffer=>{
+  if(soundTracks[bus]!==request)return;
+  if(!soundAvailable()||!atmos[bus]||soundCtx.state!=='running'||$('free').classList.contains('hidden')){
+   soundMute(bus);return
+  }
+  for(const v of soundVoices)if(v.bus===bus&&v!==request.voice)soundStop(v);
+  const next=soundPlay(bus,buffer,level,key);
+  soundStop(request.voice,.16);
+  request.voice=next
+ }).catch(()=>{if(soundTracks[bus]===request){soundMute(bus);soundNotice()}})
+}
+function soundEffect(kind){
+ if(!atmos.effects||!soundAvailable()||!soundStart())return;
+ const when=performance.now();
+ if(when-soundLastEffect<65)return;
+ soundLastEffect=when;
+ const key=kind==='choice'?'select':kind==='message'?'message':'tap',token=++soundEffectToken;
+ soundLoad(key).then(buffer=>{
+  if(token!==soundEffectToken||!soundAvailable()||!atmos.effects||performance.now()-when>350||soundCtx.state!=='running')return;
+  const active=[...soundVoices].filter(v=>v.bus==='effects');
+  if(active.length>=2)soundStop(active[0]);
+  soundPlay('effects',buffer,key==='tap'?.36:.5,key)
+ }).catch(soundNotice)
+}
 function soundRefresh(){
  if(!soundCtx)return;
- soundMaster.gain.setTargetAtTime(atmos.volume/100*.48,soundCtx.currentTime,.04);
- const visible=!document.hidden&&!$('free').classList.contains('hidden');
- if(atmos.music&&visible){if(!soundTimer){soundMusicTick();soundTimer=setInterval(soundMusicTick,510)}}else soundStopMusic();
- if(!atmos.ambience||!visible||soundCtx.state!=='running'){soundStopNoise();return}
- if(soundNoise&&soundNoiseScene===soundScene)return;
- soundStopNoise();
- if(atmos.ambience&&visible&&soundCtx.state==='running'){
-  const sr=soundCtx.sampleRate,buf=soundCtx.createBuffer(1,sr*3,sr),d=buf.getChannelData(0);let v=0;for(let i=0;i<d.length;i++){v=.96*v+.04*(Math.random()*2-1);d[i]=v}
-  const src=soundCtx.createBufferSource(),filter=soundCtx.createBiquadFilter(),gain=soundCtx.createGain();src.buffer=buf;src.loop=true;filter.type='lowpass';filter.frequency.value=soundScene==='aquarium'?180:soundScene==='park'?650:350;gain.gain.value=soundScene==='park'?.11:.07;src.connect(filter);filter.connect(gain);gain.connect(soundMaster);src.onended=()=>{filter.disconnect();gain.disconnect()};src.start();soundNoise=src;soundNoiseScene=soundScene
- }
+ const active=soundAvailable()&&soundCtx.state==='running';
+ const scene=active&&!$('free').classList.contains('hidden');
+ soundMaster.gain.setTargetAtTime(atmos.volume/100*.44,soundCtx.currentTime,.015);
+ if(!active||!atmos.effects)soundMute('effects');
+ if(scene&&atmos.music){
+  const low=['angry','anxious','upset'].includes(soundMood);
+  const date=['cafe','aquarium','park','shopping','cinema','museum','dining','hotel','travel'].includes(soundScene);
+  soundLoop('music',low?'blue':date?'date':'home',low?.35:.43)
+ }else soundMute('music');
+ if(scene&&atmos.ambience){
+  const bed=soundScene==='aquarium'?'tank':['park','travel','road'].includes(soundScene)?'park':'room';
+  soundLoop('ambience',bed,.16)
+ }else soundMute('ambience')
 }
 function atmosDialog(){
  let dlg=$('atmosDialog');if(!dlg){dlg=document.createElement('dialog');dlg.id='atmosDialog';dlg.className='uiSheet';document.body.append(dlg)}
- dlg.innerHTML='<div class="uiSheetHeader"><h2>演出設定</h2><button class="alt" id="atmosClose" aria-label="閉じる">'+uiIcon('close')+'</button></div><div class="uiSheetBody"><h3>サウンド</h3><label class="atmosSwitch"><span>BGM<small>オリジナルの穏やかな旋律</small></span><input type="checkbox" id="atmosMusic" '+(atmos.music?'checked':'')+'></label><label class="atmosSwitch"><span>効果音<small>選択・メッセージ</small></span><input type="checkbox" id="atmosEffects" '+(atmos.effects?'checked':'')+'></label><label class="atmosSwitch"><span>環境音<small>場所に合わせた合成音</small></span><input type="checkbox" id="atmosAmbience" '+(atmos.ambience?'checked':'')+'></label><label>音量 <span id="atmosVolLabel">'+atmos.volume+'%</span></label><input type="range" min="0" max="100" value="'+atmos.volume+'" id="atmosVolume"><h3>カーディガンのカラー</h3><p>場所や時間で自動変更、またはお気に入りを指定できます。</p><div class="wardrobeGrid">'+Object.entries(outfitNames).map(([k,n])=>'<button class="alt wardrobeChoice" data-outfit="'+k+'" aria-pressed="'+String(atmos.outfit===k)+'"><i class="swatch swatch-'+k+'"></i><span>'+n+'</span></button>').join('')+'</div><small>現在の服の色違いです。新しい衣装イラストではありません。</small><p id="atmosStatus" role="status"></p></div>';
+ dlg.innerHTML='<div class="uiSheetHeader"><h2>演出設定</h2><button class="alt" id="atmosClose" aria-label="閉じる">'+uiIcon('close')+'</button></div><div class="uiSheetBody"><h3>サウンド</h3><label class="atmosSwitch"><span>BGM<small>場所と気持ちで変わる3曲</small></span><input type="checkbox" id="atmosMusic" '+(atmos.music?'checked':'')+'></label><label class="atmosSwitch"><span>効果音<small>選択・メッセージ</small></span><input type="checkbox" id="atmosEffects" '+(atmos.effects?'checked':'')+'></label><label class="atmosSwitch"><span>環境音<small>室内・公園・水族館の音</small></span><input type="checkbox" id="atmosAmbience" '+(atmos.ambience?'checked':'')+'></label><label>音量 <span id="atmosVolLabel">'+atmos.volume+'%</span></label><input type="range" min="0" max="100" value="'+atmos.volume+'" id="atmosVolume"><h3>カーディガンのカラー</h3><p>場所や時間で自動変更、またはお気に入りを指定できます。</p><div class="wardrobeGrid">'+Object.entries(outfitNames).map(([k,n])=>'<button class="alt wardrobeChoice" data-outfit="'+k+'" aria-pressed="'+String(atmos.outfit===k)+'"><i class="swatch swatch-'+k+'"></i><span>'+n+'</span></button>').join('')+'</div><small>現在の服の色違いです。新しい衣装イラストではありません。</small><p id="atmosStatus" role="status"></p></div>';
  dlg.setAttribute('aria-label','演出設定');$('atmosClose').onclick=()=>dlg.close();
  for(const [id,k] of [['atmosMusic','music'],['atmosEffects','effects'],['atmosAmbience','ambience']])$(id).onchange=()=>{atmos[k]=$(id).checked;atmosSave();if(atmos[k]){if(soundStart()){soundRefresh();if(k==='effects')soundEffect('choice')}else $('atmosStatus').textContent='このブラウザでは音声を再生できません。'}else soundRefresh()};
- $('atmosVolume').oninput=()=>{atmos.volume=+$('atmosVolume').value;$('atmosVolLabel').textContent=atmos.volume+'%';atmosSave();if(soundMaster)soundMaster.gain.setTargetAtTime(atmos.volume/100*.48,soundCtx.currentTime,.04)};
+ $('atmosVolume').oninput=()=>{atmos.volume=+$('atmosVolume').value;$('atmosVolLabel').textContent=atmos.volume+'%';atmosSave();if(atmos.volume>0)soundStart();soundRefresh()};
  dlg.querySelectorAll('.wardrobeChoice').forEach(b=>b.onclick=()=>{atmos.outfit=b.dataset.outfit;atmosSave();dlg.querySelectorAll('.wardrobeChoice').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));if(!$('free').classList.contains('hidden'))freeRender()});
  if(!dlg.open)dlg.showModal()
 }
@@ -979,13 +1056,15 @@ function atmosGallery(g){
 const atmosphereRespond=freeRespond;
 freeRespond=function(g,c){const n=atmosphereRespond(g,c);if(n!==g&&n.mode==='result'&&n.memories.length){n.memories=n.memories.map(m=>m.day===n.day&&m.event===n.eventId&&m.slot==null?{...m,slot:n.slot,outfit:sceneOutfit(n,lifeEvent(n))}:m)}return n};
 const atmosRender=freeRender;
-freeRender=function(){atmosRender();const root=$('free'),g=freeStore.run,home=freeScreen==='home'||!g;const e=!home&&g?.eventId?lifeEvent(g):null;const nextScene=sceneKind(e);if(soundScene!==nextScene){soundScene=nextScene;soundRefresh()}soundMood=home?'normal':g.emotion;
+freeRender=function(){atmosRender();const root=$('free'),g=freeStore.run,home=freeScreen==='home'||!g;const e=!home&&g?.eventId?lifeEvent(g):null;soundScene=sceneKind(e);soundMood=home?'normal':g.emotion;soundRefresh();
  if(home){const card=root.querySelector('.freeCard'),row=document.createElement('div');row.className='atmosHomeActions';row.innerHTML='<button class="alt" id="atmosHome">'+uiIcon('settings')+' 演出設定</button><button class="alt" id="albumHome">'+uiIcon('book')+' アルバム</button>';card.append(row);$('atmosHome').onclick=atmosDialog;$('albumHome').onclick=()=>atmosGallery(g)}
  else{const head=root.querySelector('.freeHead');if(head){const b=document.createElement('button');b.className='alt atmosGear';b.innerHTML=uiIcon('settings');b.setAttribute('aria-label','演出設定');b.onclick=atmosDialog;head.append(b)}}
  if(!home&&g.mode==='schedule'){const card=root.querySelector('.freeMoodCard');if(card){card.style.setProperty('--scene-preview','url("'+sceneURL('home',g.slot)+'")');card.classList.add('sceneMoodCard')}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.closest('#free')||b.closest('#appDock')){if(atmos.music||atmos.ambience){soundStart();soundRefresh()}soundEffect(b.closest('#freeChoices')?'choice':b.dataset.act==='message'?'message':'tap')}},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){soundStopMusic();soundStopNoise()}else soundRefresh()});
+document.addEventListener('visibilitychange',soundRefresh);
+window.addEventListener('pagehide',()=>{soundAway=true;soundRefresh()});
+window.addEventListener('pageshow',()=>{soundAway=false;soundRefresh()});
 uiRoutes.forEach(b=>b.addEventListener('click',()=>soundRefresh()));
 const oldClear26=$('clear').onclick;$('clear').onclick=()=>{if(confirm('相談データ・すべてのゲーム進行・演出設定を削除しますか？')){try{['coupleLab',caseKey,gameKey,'coupleLabAI16',longKey,personalityKey,freeKey,atmosKey].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()}};
 freeRender();
