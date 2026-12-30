@@ -31,3 +31,22 @@
 .motion-check input{width:21px;height:21px;accent-color:var(--sage)}
 @media(min-width:620px){#avatar-stage{width:43%;right:1%}.hero:has(#avatar-stage.ready) .hero-copy{width:58%}}
 @media(max-width:365px){.expr-list button{font-size:12px}.hero:has(#avatar-stage.ready) .hero-time{font-size:15px}}
+
+/* Portrait viewer */
+.portrait-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.portrait-actions .secondary{font-size:14px;padding:8px 2px}
+#avatar-view.no-gl~.portrait-actions{display:none}
+#avatar-view~.expr-list button{min-height:44px}
+#dialog:has(#avatar-view) .close-dialog{width:44px;height:44px;top:11px;right:12px}
+#avatar-view{background:
+ radial-gradient(ellipse at 73% 14%,#fffef1d6,transparent 51%),
+ radial-gradient(circle at 12% 57%,#f5fcffd9 0 2%,transparent 3.4%),
+ radial-gradient(circle at 92% 70%,#fffafaa6 0 4%,transparent 6%),
+ linear-gradient(114deg,#a8bbd7 0%,#d4e5f7 38%,#eff3f8 65%,#b5cfcf)}
+@media(max-height:550px) and (orientation:landscape){
+ #dialog:has(#avatar-view){width:min(94vw,720px);max-width:94vw;max-height:94dvh;padding:14px;grid-template-columns:45% 1fr;align-items:center;column-gap:14px}
+ #dialog[open]:has(#avatar-view){display:grid}
+ #avatar-view{grid-area:1/1/5/2;margin:0;height:min(81dvh,365px)}
+ #dialog:has(#avatar-view) h2{font-size:17px;margin:0;padding-right:40px}
+ #avatar-notice{margin:6px 0}
+}

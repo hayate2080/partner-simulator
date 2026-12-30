@@ -6,11 +6,13 @@ assert(mesh.vertices.every(Number.isFinite));
 assert(mesh.indices.every(i=>i<mesh.vertices.length/10));
 assert.equal(mesh.indices.length%3,0);
 function simulate(webGL,reduce=false){
+ let clock=800;
  let draws=0,requests=0,builds=0,frames=new Map(),poses=[],attrs={},gl=new Proxy({
   createBuffer(){return{}},createShader(){return{}},createProgram(){return{}},
   getProgramParameter(){return true},getShaderParameter(){return true},
   getUniformLocation(p,k){return k},getAttribLocation(p,k){return k},getError(){return 0},NO_ERROR:0,
   isContextLost(){return false},uniform4f(k,...p){if(k==='pose')poses.push(p);attrs[k]=p},
+  uniform2f(k,...p){attrs[k]=p},uniform1f(k,p){attrs[k]=p},
   drawElements(mode,count){assert.equal(count,mesh.indices.length);draws++}
  },{get:(target,key)=>target[key]||target[key]===0?target[key]:()=>{}});
  const nodes={},events={},storage=new Map();
@@ -25,7 +27,7 @@ function simulate(webGL,reduce=false){
   };
  }
  const stage=nodes['avatar-stage']=element('stage',{time:'0',mood:'normal'}),dlg=nodes.dialog=element('dialog');
- stage.id='avatar-stage';const context={document:{getElementById:k=>nodes[k],createElement:element,addEventListener(k,fn){events[k]=fn}},window:null,Image:class{},LIFE_PORTRAITS:{},performance:{now:()=>800},
+ stage.id='avatar-stage';const context={document:{getElementById:k=>nodes[k],createElement:element,addEventListener(k,fn){events[k]=fn}},window:null,Image:class{},LIFE_PORTRAITS:{},performance:{now:()=>clock},
   matchMedia:()=>({matches:reduce}),addEventListener(){},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
   requestAnimationFrame:fn=>{frames.set(++requests,fn);return requests},cancelAnimationFrame:id=>frames.delete(id)};
  context.window=context;vm.runInNewContext(fs.readFileSync(__dirname+'/avatar.js','utf8'),context);
@@ -39,7 +41,34 @@ function simulate(webGL,reduce=false){
  stage.emit('click',{detail:0});assert(dlg.open);
  assert(nodes['#avatar-view'].classList.contains('ready'));
  nodes['[data-face]'][1].onclick();assert(attrs.face[1]>.17);
- dlg.close();assert(stage.classList.contains('ready'));
+ function step(n){
+  for(let i=0;i<n&&!reduce;i++){
+   assert.equal(frames.size,1);
+   const [[id,fn]]=[...frames];frames.delete(id);clock+=34;fn(clock);
+   assert([...attrs.pose,...attrs.face,...attrs.flow,...attrs.emotion,attrs.lift].every(Number.isFinite));
+  }
+ }
+ const viewer=nodes['#avatar-view'],framing=nodes['[data-framing]'];
+ const wide=attrs.scale[0];framing.onclick();step(18);
+ assert(attrs.scale[0]>wide);assert(attrs.lift>.99);
+ for(const button of nodes['[data-face]']){
+  button.onclick();step(23);
+  assert(Math.abs(attrs.emotion[1]-Number(button.dataset.face==='angry'))<.01);
+  assert(Math.abs(attrs.emotion[0]-Number(button.dataset.face==='upset'))<.01);
+ }
+ for(let i=0;i<20;i++){
+  viewer.emit('pointerdown',{isPrimary:true,button:0,clientX:105,pointerId:2});
+  viewer.emit('pointermove',{clientX:i%2?205:5,pointerId:2});
+  assert(Math.abs(attrs.pose[0])<.76);
+  assert(reduce?attrs.flow.every(v=>v===0):Math.abs(attrs.flow[0])>.01);
+  viewer.emit('pointercancel',{pointerId:2});
+ }
+ nodes['[data-center]'].onclick();step(31);
+ assert(Math.abs(attrs.pose[0])<.032);
+ framing.onclick();step(20);assert(attrs.lift<.002);
+ framing.onclick();step(21);
+ dlg.close();assert.equal(attrs.lift,0);assert.equal(attrs.emotion[1],0);
+ assert(stage.classList.contains('ready'));
  avatar.settings(dlg);nodes['[data-mode]'][0].onclick();assert(!stage.classList.contains('ready'));assert.equal(frames.size,0);
  nodes['[data-mode]'][1].onclick();assert(stage.classList.contains('ready'));assert.equal(builds,1);
  context.document.hidden=true;events.visibilitychange();assert.equal(frames.size,0);
@@ -48,4 +77,4 @@ function simulate(webGL,reduce=false){
  assert([...storage.keys()].every(k=>k.startsWith('futariAvatar.')));
 }
 simulate(true);simulate(true,true);simulate(false);
-console.log('Mesh, drag, viewer, motion, switching, context reuse, 2D fallback passed (mock DOM/WebGL)');
+console.log('Mesh, drag/cancel, close-up, moods, motion, switching, context reuse, 2D fallback passed (mock DOM/WebGL)');
