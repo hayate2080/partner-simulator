@@ -5,7 +5,8 @@ const mesh=geometry();
 assert(mesh.vertices.every(Number.isFinite));
 assert(mesh.indices.every(i=>i<mesh.vertices.length/10));
 assert.equal(mesh.indices.length%3,0);
-function simulate(webGL,reduce=false){
+function simulate(webGL,reduce=false,views=false){
+ let images=[],paint=[];
  let clock=800;
  let draws=0,requests=0,builds=0,frames=new Map(),poses=[],attrs={},gl=new Proxy({
   createBuffer(){return{}},createShader(){return{}},createProgram(){return{}},
@@ -20,18 +21,31 @@ function simulate(webGL,reduce=false){
   const classes=new Set(),handlers={};
   return {name,dataset,clientWidth:167,clientHeight:244,open:false,
    classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x),contains:x=>classes.has(x)},
-   getContext:()=>{builds++;return webGL?gl:null},setPointerCapture(){},setAttribute(){},
+   style:{},getContext:type=>{builds++;return webGL?gl:views&&type==="2d"?{clearRect(){},drawImage(...args){paint=args}}:null},setPointerCapture(){},setAttribute(){},
    appendChild(el){el.parent=this},remove(){this.parent=null},showModal(){this.open=true},close(){this.open=false;this.emit('close')},
    addEventListener(k,fn){handlers[k]=fn},emit(k,event={}){handlers[k]?.(event)},
    querySelector(s){return nodes[s]??=element(s)},querySelectorAll(s){return nodes[s]??=(s==='[data-mode]'?['2d','3d'].map(mode=>element('btn',{mode})):['normal','happy','angry','anxious','upset'].map(face=>element('btn',{face})))}
   };
  }
  const stage=nodes['avatar-stage']=element('stage',{time:'0',mood:'normal'}),dlg=nodes.dialog=element('dialog');
- stage.id='avatar-stage';const context={document:{getElementById:k=>nodes[k],createElement:element,addEventListener(k,fn){events[k]=fn}},window:null,Image:class{},LIFE_PORTRAITS:{},performance:{now:()=>clock},
+ stage.id='avatar-stage';const context={document:{getElementById:k=>nodes[k],createElement:element,addEventListener(k,fn){events[k]=fn}},window:null,Image:class{set src(value){this.url=value;if(this.onload)images.push(this)}},LIFE_PORTRAITS:{},performance:{now:()=>clock},
   matchMedia:()=>({matches:reduce}),addEventListener(){},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
   requestAnimationFrame:fn=>{frames.set(++requests,fn);return requests},cancelAnimationFrame:id=>frames.delete(id)};
  context.window=context;vm.runInNewContext(fs.readFileSync(__dirname+'/avatar.js','utf8'),context);
  const avatar=context.FutariAvatar;avatar.mount();
+ if(views){
+  assert(images[0].url.includes('normal.webp'));images[0].onload();
+  assert(stage.classList.contains('ready'));assert.equal(paint[1],0);assert.equal(paint[2],840);
+  avatar.openViewer();const panel=nodes['#avatar-view'];
+  let width=paint[7];nodes['[data-framing]'].onclick();assert(paint[7]>width);
+  panel.emit('pointerdown',{isPrimary:true,button:0,clientX:10,pointerId:1});
+  panel.emit('pointermove',{clientX:142,pointerId:1});panel.emit('pointerup',{pointerId:1});
+  assert.equal(paint[1],1200);assert.equal(paint[2],1680);
+  nodes['[data-face]'][1].onclick();nodes['[data-face]'][3].onclick();
+  images[1].onload();assert.equal(paint[0],images[0]);images[2].onload();assert.equal(paint[0],images[2]);
+  dlg.close();images.at(-1).onload();assert(paint[0].url.includes('normal.webp'));
+  assert.equal(frames.size,0);return;
+ }
  assert.equal(stage.classList.contains('ready'),webGL);
  if(!webGL){assert(stage.disabled);assert.equal(draws,0);return}
  assert(draws>0);assert.equal(frames.size,reduce?0:1);
@@ -76,5 +90,5 @@ function simulate(webGL,reduce=false){
  delete nodes['avatar-stage'];avatar.mount();assert.equal(frames.size,0);
  assert([...storage.keys()].every(k=>k.startsWith('futariAvatar.')));
 }
-simulate(true);simulate(true,true);simulate(false);
-console.log('Mesh, drag/cancel, close-up, moods, motion, switching, context reuse, 2D fallback passed (mock DOM/WebGL)');
+simulate(false,false,true);simulate(true);simulate(true,true);simulate(false);
+console.log('Mesh, drag/cancel, close-up, moods, motion, switching, context reuse, nine views and 2D fallback passed (mock DOM/WebGL)');

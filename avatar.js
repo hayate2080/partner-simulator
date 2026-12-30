@@ -390,6 +390,7 @@ const pref=(key,val)=>{try{localStorage.setItem('futariAvatar.'+key,val)}catch{}
 const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
 let enabled=read('view')!=='2d',motion=read('motion')!=='off';
 let canvas,gl,program,locations,indexCount,raf,observer,host,failed=false,visible=false;
+let stills=null,loaded=null,request=null;
 let closeUp=false,focus=0;
 let tired=0,angry=0,lag=0,swing=0,velocity=0,look=0;
 let expression='normal',slot=0,drag=null,yaw=-.19,target=-.19,frame=0,blinkAt=0,quietUntil=0,preview=false,smile=.17,worry=0;
@@ -399,7 +400,7 @@ function init(){
  gl=canvas.getContext('webgl',{alpha:true,antialias:true,powerPreference:'low-power',depth:true,stencil:false});
  if(!gl)throw Error('WebGL unavailable');
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()});
- canvas.addEventListener('webglcontextrestored',()=>{failed=false;canvas=null;mount()});
+ canvas.addEventListener('webglcontextrestored',()=>{if(!stills&&!preview){failed=false;canvas=null;mount()}});
  program=gl.createProgram();
  for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
   const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -421,11 +422,54 @@ function init(){
 }
 function pause(){cancelAnimationFrame(raf);raf=0}
 function fallback(){
- failed=true;pause();if(host){host.classList.remove('ready');host.classList.add('no-gl');if(host.id==='avatar-stage')host.disabled=true}
+ pause();
+ if(!stills&&!failed&&host&&enabled){
+  try{
+   const next=document.createElement('canvas');
+   const ctx=next.getContext('2d');
+   if(ctx){
+    canvas?.remove();canvas=next;stills=ctx;
+    canvas.setAttribute('aria-hidden','true');
+    attach(host);return;
+   }
+  }catch{}
+ }
+ failed=true;if(host){host.classList.remove('ready');host.classList.add('no-gl');if(host.id==='avatar-stage')host.disabled=true}
  const msg=document.getElementById('avatar-notice');
  if(msg)msg.textContent='この端末では3Dを表示できないため、イラストで表示しています。';
 }
-function animation(){return motion&&!reduce.matches}
+// Nine views rendered from this same mesh for browsers without WebGL.
+// Keep only the current and incoming expressions decoded.
+function drawView(w,h){
+ const name=moods[expression]?expression:'normal';
+ const msg=document.getElementById('avatar-notice');
+ if(preview&&msg)msg.textContent='左右にドラッグして9段階の角度を試せます。';
+ if(request&&request.name!==name)request=null;
+ if(loaded?.name!==name&&request?.name!==name){
+  const img=new Image();
+  request={name,img};
+  img.onload=()=>{
+   if(request?.img!==img)return;
+   loaded=request;request=null;wake();
+  };
+  img.onerror=()=>{
+   if(request?.img!==img)return;
+   request=null;
+   if(host&&enabled&&expression===name)fallback();
+  };
+  img.src='views/'+name+'.webp?v=6.3.1';
+ }
+ if(!loaded){host.classList.remove('ready');return}
+ yaw=target;
+ const frame=bound(Math.round(yaw/.18)+4,0,8),a=(frame-4)*.18;
+ const close=preview&&closeUp,zoom=close?min(w/1.72,h/2.18):min(w/2.26,h/3.42);
+ const x=w/2-zoom*(1.5+(close?.45*sin(a):0)),y=h/2-zoom*(2.1-(close?.228:0));
+ stills.clearRect(0,0,w,h);
+ stills.drawImage(loaded.img,frame%3*600,Math.floor(frame/3)*840,600,840,x,y,zoom*3,zoom*4.2);
+ canvas.style.filter=slot===3?'brightness(.88) saturate(.89)':slot===2?'sepia(.18)':'none';
+ host.classList.add('ready');
+}
+function animation(){return !stills&&motion&&!reduce.matches}
 function draw(t,force=false){
  if(!host||!visible||document.hidden||!enabled||failed)return;
  const moving=animation();
@@ -434,7 +478,8 @@ function draw(t,force=false){
  const width=host.clientWidth,height=host.clientHeight;if(!width||!height)return;
  const dpr=min(max(1.5,window.devicePixelRatio||1),2.5,920/max(width,height));
  const w=Math.round(width*dpr),h=Math.round(height*dpr);
- if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;if(!stills)gl.viewport(0,0,w,h)}
+ if(stills){drawView(w,h);return}
  let blink=0;
  const sec=t*.001,awake=moving&&!drag;
  if(!blinkAt||t-blinkAt>195)blinkAt=t+2750+Math.random()*3200;
@@ -530,7 +575,7 @@ function attach(el){
  }catch{fallback()}
 }
 function mount(){
- preview=false;closeUp=false;focus=0;
+ preview=false;closeUp=false;focus=0;if(stills)yaw=target=-.19;
  const el=document.getElementById('avatar-stage');
  if(el){
   expression=el.dataset.mood;slot=Number(el.dataset.time);
@@ -563,7 +608,7 @@ function openViewer(){
 function settings(dlg){
  const area=dlg.querySelector('#avatar-controls');
  function update(){
-  area.innerHTML='<div class="avatar-switch"><strong>キャラクター</strong><div class="expr-list"><button data-mode="3d" aria-pressed="'+enabled+'">3D</button><button data-mode="2d" aria-pressed="'+!enabled+'">イラスト</button></div></div>'+(enabled?'<label class="motion-check"><input type="checkbox" '+(motion?'checked':'')+'>まばたき・呼吸・髪の揺れ</label>':'')+(failed&&enabled?'<p>3Dが使えないためイラストを表示中です。</p>':reduce.matches&&enabled?'<p>端末の視差効果を減らす設定に合わせて動きを止めています。</p>':'');
+  area.innerHTML='<div class="avatar-switch"><strong>キャラクター</strong><div class="expr-list"><button data-mode="3d" aria-pressed="'+enabled+'">3D</button><button data-mode="2d" aria-pressed="'+!enabled+'">イラスト</button></div></div>'+(enabled&&!stills?'<label class="motion-check"><input type="checkbox" '+(motion?'checked':'')+'>まばたき・呼吸・髪の揺れ</label>':'')+(failed&&enabled?'<p>3Dが使えないためイラストを表示中です。</p>':enabled&&stills?'<p>軽量表示中です。3Dモデルの静止画を9方向から見られます。</p>':reduce.matches&&enabled?'<p>端末の視差効果を減らす設定に合わせて動きを止めています。</p>':'');
   for(const b of area.querySelectorAll('[data-mode]'))b.onclick=()=>{
    enabled=b.dataset.mode==='3d';pref('view',b.dataset.mode);mount();update()
   };
