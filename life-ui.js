@@ -3,9 +3,39 @@
 const L=window.Life,$=id=>document.getElementById(id),KEY='futariLifeV6',INTRO='futariLifeV6Intro';
 const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP'),esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 let state,storageOK=true,tab='today',filter='all',journalFilter='all',intro=false,toastTimer;
-try{let saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&L.valid(saved))state=saved;else if(saved)localStorage.setItem(KEY+'Recovery',JSON.stringify(saved));intro=!localStorage.getItem(INTRO)}catch(e){storageOK=false;intro=true}
+let protectedSave=false,original;
+try{
+ original=localStorage.getItem(KEY);
+ if(original!==null){
+  const saved=JSON.parse(original);
+  if(!L.valid(saved))throw Error();
+  state=saved;
+ }
+}catch{protectedSave=true}
+try{intro=!localStorage.getItem(INTRO)}catch{intro=true}
 if(!state)state=L.initial();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));$('saveState').textContent='● 自動保存'}catch(e){storageOK=false;$('saveState').textContent='未保存';}}
+function save(){
+ if(protectedSave){$('saveState').textContent='保存停止';return}
+ try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true;$('saveState').textContent='● 自動保存'}
+ catch{storageOK=false;$('saveState').textContent='未保存'}
+}
+function prepareReplacement(){
+ try{
+  if(protectedSave){
+   if(original===undefined||localStorage.getItem(KEY)!==original)throw Error();
+   const key=KEY+'Recovery',prior=localStorage.getItem(key);
+   if(prior!==null&&prior!==original)throw Error();
+   if(prior===null)localStorage.setItem(key,original);
+   if(localStorage.getItem(key)!==original)throw Error();
+   protectedSave=false;
+  }else localStorage.setItem(KEY+'Backup',JSON.stringify(state));
+  return true;
+ }catch{
+  $('dialog').close();
+  toast('元の記録を保護できないため、変更を中止しました');
+  return false;
+ }
+}
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2200)}
 const tabs=[['today','⌂','生活'],['calendar','▦','予定'],['room','▤','部屋'],['money','¥','家計'],['journal','▧','日記']];
 const cats=[['all','すべて'],['couple','二人'],['house','家事'],['personal','自分'],['workrest','仕事・休息']];
@@ -63,16 +93,17 @@ document.body.addEventListener('click',e=>{
  case 'continueWeek':L.clearReport(state);render(true);break;
  case 'ending':state.ending.seen=true;render(true);break;
  case 'portrait':window.PortraitMotion?.open();break;
- case 'settings':modal('<h2>設定</h2><p>ふたりの暮らし 6.5.0</p><label class="art-setting">イラストの動き<input type="checkbox" id="portrait-motion" aria-describedby="portrait-hint"></label><p id="portrait-hint"></p><p>進行状況は端末に自動保存されます。新しい生活モードと旧版のセーブは別管理です。</p><button class="secondary" data-command="how">遊び方</button><button class="secondary" data-command="exportSave">セーブをダウンロード</button><label class="secondary import-label">セーブを読み込む<input id="importFile" type="file" accept="application/json,.json"></label><button class="secondary danger" data-command="reset">新しい暮らしを始める</button><p><a href="legacy.html">旧版（会話・恋愛モード）を開く</a></p>');window.PortraitMotion?.settings();break;
+ case 'settings':modal('<h2>設定</h2><p>ふたりの暮らし 6.5.1</p><label class="art-setting">イラストの動き<input type="checkbox" id="portrait-motion" aria-describedby="portrait-hint"></label><p id="portrait-hint"></p><p>'+(protectedSave?'以前の記録を保護中です。今の進行は保存されません。必要ならダウンロードしてください。':'進行状況は端末に自動保存されます。')+'新しい生活モードと旧版のセーブは別管理です。</p><button class="secondary" data-command="how">遊び方</button><button class="secondary" data-command="exportSave">セーブをダウンロード</button><label class="secondary import-label">セーブを読み込む<input id="importFile" type="file" accept="application/json,.json"></label><button class="secondary danger" data-command="reset">新しい暮らしを始める</button><p><a href="legacy.html">旧版（会話・恋愛モード）を開く</a></p>');window.PortraitMotion?.settings();break;
  case 'how':modal('<h2>遊び方</h2><p>朝・昼・夕方・夜の4つの行動枠を使って、二人で暮らします。平日の昼は仕事か有休。彼女の予定は毎日変わります。</p><p>二人の時間、友人、趣味、家事や休息をバランスよく。約束や生活の積み重ねから会話イベントが発生します。</p><p>毎週、目標と暮らしを振り返ります。家具は生活の効果を高めます。365日目にひとつの結末を迎え、その後も続けられます。</p><p>これは架空の人物・数字を使ったゲームで、現実の恋人の感情を予測するものではありません。</p><button class="primary" data-command="closeDialog">戻る</button>');break;
  case 'exportSave':{let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='futari-life-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);break}
  case 'reset':modal('<h2>新しく始めますか？</h2><p>現在の生活モードのセーブを置き換えます。旧版のセーブは削除されません。</p><button class="primary" data-command="confirmReset">最初から始める</button><button class="secondary" data-command="closeDialog">キャンセル</button>');break;
- case 'confirmReset':try{localStorage.setItem(KEY+'Backup',JSON.stringify(state))}catch{}state=L.initial();tab='today';filter='all';intro=true;$('dialog').close();render(true);toast('新しい暮らしが始まりました');break;
+ case 'confirmReset':if(!prepareReplacement())break;state=L.initial();tab='today';filter='all';intro=true;$('dialog').close();render(true);toast(storageOK?'新しい暮らしが始まりました':'未保存です。設定から記録をダウンロードしてください');break;
  case 'closeDialog':$('dialog').close();break;
  }
 });
-document.body.addEventListener('change',async e=>{if(e.target.id!=='importFile')return;try{const file=e.target.files[0];if(!file||file.size>2000000)throw Error();const imported=JSON.parse(await file.text());if(!L.valid(imported))throw Error();if(!confirm('現在の生活モードを読み込んだ記録で置き換えますか？'))return;try{localStorage.setItem(KEY+'Backup',JSON.stringify(state))}catch{}state=imported;tab='today';filter='all';$('dialog').close();render(true);toast('セーブを読み込みました')}catch{toast('セーブファイルを読み込めませんでした')}});
+document.body.addEventListener('change',async e=>{if(e.target.id!=='importFile')return;try{const file=e.target.files[0];if(!file||file.size>2000000)throw Error();const imported=JSON.parse(await file.text());if(!L.valid(imported))throw Error();if(!confirm('現在の生活モードを読み込んだ記録で置き換えますか？'))return;if(!prepareReplacement())return;state=imported;tab='today';filter='all';$('dialog').close();render(true);toast(storageOK?'セーブを読み込みました':'未保存です。設定から記録をダウンロードしてください')}catch{toast('セーブファイルを読み込めませんでした')}});
 render();
-if(!storageOK)toast('この端末では保存できない場合があります');
+if(protectedSave)toast('以前の記録を読み込めないため、自動保存を停止しました');
+else if(!storageOK)toast('この端末では保存できない場合があります');
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();
